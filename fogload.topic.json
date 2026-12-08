@@ -1,0 +1,13 @@
+{
+  "nn": "15",
+  "stem": "15-nestlayer-outer-or-inner",
+  "arms": [
+    "nest_outer_residue",
+    "nest_require_inner"
+  ],
+  "labels": {
+    "nest_outer_residue": "外层残可交",
+    "nest_require_inner": "内层未齐则败"
+  },
+  "fixture": "nestlayer"
+}
