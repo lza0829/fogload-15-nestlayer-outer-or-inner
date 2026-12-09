@@ -1,0 +1,26 @@
+Breakpoint 1 at 0x1022414: file samples/src/sample_nest.c, line 70.
+Breakpoint 2 at 0x10229cb: file samples/src/sample_nest.c, line 83.
+Breakpoint 3 at 0x1022c24: file samples/src/sample_nest.c, line 94.
+warning: Error disabling address space randomization: Operation not permitted
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+Breakpoint 1, outer_decode (enc=0x1002520 <OUTER_ENC> "\034\025\035\026\025\033\036w\024\037\t\016w\025\017\016\037\bw\fk&5/.?(\005).;./)g51&5/.?(\0051?#*534.g\025\017\016\037\bw\t\037\033\026wm\v&344?(\005;6=5g\"5(im&344?(\005>?96\0056?4gli&344?(\0052?\"gmcmhlnlik;m?mcmcmhlok;lkjon8oiohohnmk;ono8oholnooloconoh&5/.?(\005.;36g\037\024\036w\025\017\016\037\b", n=189, out=0x7fff1cfbdb80 "\002") at samples/src/sample_nest.c:70
+70	    for (size_t i = 0; i < n; i++) out[i] = (unsigned char)(enc[i] ^ OUTER_XOR);
+GDB_STAGE outer_entry n=189 enc=0x1002520 out=0x7fff1cfbdb80
+main () at samples/src/sample_nest.c:177
+177	    trcf("EVENT stage=outer_decoded len=%zu", OUTER_ENC_LEN);
+GDB_STAGE outer_exit outer_bytes=189
+
+Breakpoint 2, unhex_field (s=0x7fff1cfbdbf0 "797264631a7e797972651a61054b535252471a545b52564556595452|outer_tail=END-OUTER", hex_chars=56, out=0x7fff1cfbda80 "", outmax=256) at samples/src/sample_nest.c:83
+83	    size_t n = 0;
+GDB_STAGE unhex_hit hex_chars=56
+
+Breakpoint 3, inner_decode (enc=0x7fff1cfbda80 "yrdc\032~yyre\032a\005KSRRG\032T[RVEVYTR////", n=28, out=0x7fff1cfbd970 "І\275@wz") at samples/src/sample_nest.c:94
+94	    for (size_t i = 0; i < n; i++) out[i] = (unsigned char)(enc[i] ^ INNER_XOR);
+GDB_STAGE inner_entry n=28 enc=0x7fff1cfbda80
+main () at samples/src/sample_nest.c:204
+204	    trcf("EVENT stage=inner_decoded len=%zu", inner_n);
+GDB_STAGE inner_exit inner_bytes=28
+sample_nest_fail:done
+[Inferior 1 (process 1934) exited normally]

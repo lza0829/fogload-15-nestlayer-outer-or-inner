@@ -25,6 +25,22 @@ SAMPLES: List[Dict[str, Any]] = [
         "blurb": "关键口令与标志串被拆成两段延迟合并，静态扫字符串会落空。",
         "obfuscation": "分段延迟合并",
     },
+    {
+        "id": "nest_fail",
+        "name": "嵌套样本·外层成内层残",
+        "binary": "sample_nest_fail",
+        "blurb": "双层嵌套信封：外层异或完整解开得到残文，内层包裹只到半截、长度声明不符。",
+        "obfuscation": "双层嵌套 XOR（外 0x5A 信封 + 内 0x37 包，内层截断）",
+        "nested": True,
+    },
+    {
+        "id": "nest_full",
+        "name": "嵌套样本·内外双齐",
+        "binary": "sample_nest_full",
+        "blurb": "双层嵌套都完整解开：外层信封取出内层 hex，内层还原出完整正文与双层关键点。",
+        "obfuscation": "双层嵌套 XOR（外 0x5A 信封 + 内 0x37 包）",
+        "nested": True,
+    },
 ]
 
 

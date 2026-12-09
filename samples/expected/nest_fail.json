@@ -1,0 +1,27 @@
+{
+  "id": "nest_fail",
+  "nested": true,
+  "stem": "outer-ok-inner-truncated",
+  "payload_text": "NEST-INNER-V2|deep-clearance|kp=DEEP-SEAL-9K|end=INNER-COMPLETE",
+  "outer_residue_text": "FOGLOAD-NEST-OUTER-V1|outer_status=ok|outer_keypoint=OUTER-SEAL-7Q|inner_algo=xor37|inner_decl_len=63|inner_hex=797264631a7e797972651a61054b535252471a545b52564556595452|outer_tail=END-OUTER",
+  "inner_prefix_text": "NEST-INNER-V2|deep-clearance",
+  "keypoints": [
+    "OUTER-SEAL-7Q",
+    "DEEP-SEAL-9K"
+  ],
+  "outer_keypoints": [
+    "OUTER-SEAL-7Q"
+  ],
+  "inner_keypoints": [
+    "DEEP-SEAL-9K"
+  ],
+  "inner_status_expected": "truncated",
+  "inner_declared_len": 63,
+  "inner_embedded_len": 28,
+  "stages": [
+    "outer_enc",
+    "outer_decoded",
+    "inner_enc",
+    "inner_decoded"
+  ]
+}

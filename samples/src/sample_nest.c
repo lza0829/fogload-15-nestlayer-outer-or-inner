@@ -1,0 +1,224 @@
+/*
+ * 双层嵌套混淆样本（由 samples/tools/gen_nest_sample.py 生成，请勿手改数组）。
+ *
+ * 外层：信封文本整段 XOR 0x5A（OUTER_ENC），运行时 outer_decode 还原为外层残文。
+ *   full  构建：外层信封的 inner_hex 携带完整内层密文（63 字节）。
+ *   fail  构建（-DNEST_INNER_FAIL）：inner_hex 只携带前 28 字节半截密文，
+ *         但 inner_decl_len 仍声明 63，内层判定 truncated。
+ * 内层：inner_hex 反 hex -> XOR 0x37 -> 真正正文。
+ *
+ * 明文（仅本注释与生成器可见，不写成 C 字面量）：
+ *   内层完整正文 = 'NEST-INNER-V2|deep-clearance|kp=DEEP-SEAL-9K|end=INNER-COMPLETE'
+ *   内层半截前缀 = 'NEST-INNER-V2|deep-clearance'
+ *   外层关键点   = 'OUTER-SEAL-7Q'（位于外层信封 outer_keypoint 字段）
+ *   内层关键点   = 'DEEP-SEAL-9K'（仅完整内层的 kp 字段）
+ *
+ * 迹协议（FOGLOAD_DUMP=1 且 FOGLOAD_TRACE=<path> 时追加）：
+ *   EVENT/HEX                 与既有样本兼容的阶段与内存片
+ *   NEST_META / NEST_LAYER    层状态与长度
+ *   NEST_TEXT layer=outer|inner  该层解码文本
+ *   NEST_KEYPOINT layer=...  运行时从解码缓冲字段抽取的关键点
+ *   PAYLOAD                   末条为当前最佳文档（fail=外层残文；full=内层全文）
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+
+#define OUTER_XOR 0x5a
+#define INNER_XOR 0x37
+#define INNER_DECLARED_LEN 63
+#define OUTER_KP_FIELD "outer_keypoint="
+#define INNER_KP_FIELD "kp="
+
+static const char *trace_path(void) {
+    if (!getenv("FOGLOAD_DUMP")) return NULL;
+    return getenv("FOGLOAD_TRACE");
+}
+
+static void trc(const char *line) {
+    const char *p = trace_path();
+    if (!p || !line) return;
+    FILE *f = fopen(p, "a");
+    if (!f) return;
+    fputs(line, f);
+    fputc('\n', f);
+    fclose(f);
+}
+
+static void trcf(const char *fmt, ...) {
+    char buf[2048];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    trc(buf);
+}
+
+static void dump_hex(const char *prefix, const unsigned char *b, size_t n) {
+    size_t cap = strlen(prefix) + 2 * n + 1;
+    char *line = (char *)malloc(cap);
+    if (!line) return;
+    strcpy(line, prefix);
+    for (size_t i = 0; i < n; i++)
+        sprintf(line + strlen(line), "%02x", b[i]);
+    trc(line);
+    free(line);
+}
+
+static void outer_decode(const unsigned char *enc, size_t n, unsigned char *out) {
+    for (size_t i = 0; i < n; i++) out[i] = (unsigned char)(enc[i] ^ OUTER_XOR);
+    out[n] = 0;
+}
+
+static int hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* 解析 s[0..hex_chars) 的十六进制串，返回写出的字节数（遇非法字符即停）。 */
+static size_t unhex_field(const char *s, size_t hex_chars, unsigned char *out, size_t outmax) {
+    size_t n = 0;
+    for (size_t i = 0; i + 1 < hex_chars && n < outmax; i += 2) {
+        int hi = hex_nibble(s[i]);
+        int lo = hex_nibble(s[i + 1]);
+        if (hi < 0 || lo < 0) break;
+        out[n++] = (unsigned char)((hi << 4) | lo);
+    }
+    return n;
+}
+
+static void inner_decode(const unsigned char *enc, size_t n, unsigned char *out) {
+    for (size_t i = 0; i < n; i++) out[i] = (unsigned char)(enc[i] ^ INNER_XOR);
+    out[n] = 0;
+}
+
+/* 在形如 k=v|... 的文本里抽取字段值（直到 '|' 或结尾），写入 out。 */
+static void extract_field(const char *text, const char *key, char *out, size_t outmax) {
+    out[0] = 0;
+    const char *p = strstr(text, key);
+    if (!p) return;
+    p += strlen(key);
+    size_t i = 0;
+    while (p[i] && p[i] != '|' && i + 1 < outmax) {
+        out[i] = p[i];
+        i++;
+    }
+    out[i] = 0;
+}
+
+#ifdef NEST_INNER_FAIL
+#define NEST_SAMPLE_ID "nest_fail"
+#define NEST_STDOUT_TAG "sample_nest_fail:done"
+static const unsigned char OUTER_ENC[] = {
+    0x1c, 0x15, 0x1d, 0x16, 0x15, 0x1b, 0x1e, 0x77, 0x14, 0x1f, 0x09, 0x0e,
+    0x77, 0x15, 0x0f, 0x0e, 0x1f, 0x08, 0x77, 0x0c, 0x6b, 0x26, 0x35, 0x2f,
+    0x2e, 0x3f, 0x28, 0x05, 0x29, 0x2e, 0x3b, 0x2e, 0x2f, 0x29, 0x67, 0x35,
+    0x31, 0x26, 0x35, 0x2f, 0x2e, 0x3f, 0x28, 0x05, 0x31, 0x3f, 0x23, 0x2a,
+    0x35, 0x33, 0x34, 0x2e, 0x67, 0x15, 0x0f, 0x0e, 0x1f, 0x08, 0x77, 0x09,
+    0x1f, 0x1b, 0x16, 0x77, 0x6d, 0x0b, 0x26, 0x33, 0x34, 0x34, 0x3f, 0x28,
+    0x05, 0x3b, 0x36, 0x3d, 0x35, 0x67, 0x22, 0x35, 0x28, 0x69, 0x6d, 0x26,
+    0x33, 0x34, 0x34, 0x3f, 0x28, 0x05, 0x3e, 0x3f, 0x39, 0x36, 0x05, 0x36,
+    0x3f, 0x34, 0x67, 0x6c, 0x69, 0x26, 0x33, 0x34, 0x34, 0x3f, 0x28, 0x05,
+    0x32, 0x3f, 0x22, 0x67, 0x6d, 0x63, 0x6d, 0x68, 0x6c, 0x6e, 0x6c, 0x69,
+    0x6b, 0x3b, 0x6d, 0x3f, 0x6d, 0x63, 0x6d, 0x63, 0x6d, 0x68, 0x6c, 0x6f,
+    0x6b, 0x3b, 0x6c, 0x6b, 0x6a, 0x6f, 0x6e, 0x38, 0x6f, 0x69, 0x6f, 0x68,
+    0x6f, 0x68, 0x6e, 0x6d, 0x6b, 0x3b, 0x6f, 0x6e, 0x6f, 0x38, 0x6f, 0x68,
+    0x6f, 0x6c, 0x6e, 0x6f, 0x6f, 0x6c, 0x6f, 0x63, 0x6f, 0x6e, 0x6f, 0x68,
+    0x26, 0x35, 0x2f, 0x2e, 0x3f, 0x28, 0x05, 0x2e, 0x3b, 0x33, 0x36, 0x67,
+    0x1f, 0x14, 0x1e, 0x77, 0x15, 0x0f, 0x0e, 0x1f, 0x08
+};
+#define OUTER_ENC_LEN (sizeof(OUTER_ENC))
+#else
+#define NEST_SAMPLE_ID "nest_full"
+#define NEST_STDOUT_TAG "sample_nest_full:done"
+static const unsigned char OUTER_ENC[] = {
+    0x1c, 0x15, 0x1d, 0x16, 0x15, 0x1b, 0x1e, 0x77, 0x14, 0x1f, 0x09, 0x0e,
+    0x77, 0x15, 0x0f, 0x0e, 0x1f, 0x08, 0x77, 0x0c, 0x6b, 0x26, 0x35, 0x2f,
+    0x2e, 0x3f, 0x28, 0x05, 0x29, 0x2e, 0x3b, 0x2e, 0x2f, 0x29, 0x67, 0x35,
+    0x31, 0x26, 0x35, 0x2f, 0x2e, 0x3f, 0x28, 0x05, 0x31, 0x3f, 0x23, 0x2a,
+    0x35, 0x33, 0x34, 0x2e, 0x67, 0x15, 0x0f, 0x0e, 0x1f, 0x08, 0x77, 0x09,
+    0x1f, 0x1b, 0x16, 0x77, 0x6d, 0x0b, 0x26, 0x33, 0x34, 0x34, 0x3f, 0x28,
+    0x05, 0x3b, 0x36, 0x3d, 0x35, 0x67, 0x22, 0x35, 0x28, 0x69, 0x6d, 0x26,
+    0x33, 0x34, 0x34, 0x3f, 0x28, 0x05, 0x3e, 0x3f, 0x39, 0x36, 0x05, 0x36,
+    0x3f, 0x34, 0x67, 0x6c, 0x69, 0x26, 0x33, 0x34, 0x34, 0x3f, 0x28, 0x05,
+    0x32, 0x3f, 0x22, 0x67, 0x6d, 0x63, 0x6d, 0x68, 0x6c, 0x6e, 0x6c, 0x69,
+    0x6b, 0x3b, 0x6d, 0x3f, 0x6d, 0x63, 0x6d, 0x63, 0x6d, 0x68, 0x6c, 0x6f,
+    0x6b, 0x3b, 0x6c, 0x6b, 0x6a, 0x6f, 0x6e, 0x38, 0x6f, 0x69, 0x6f, 0x68,
+    0x6f, 0x68, 0x6e, 0x6d, 0x6b, 0x3b, 0x6f, 0x6e, 0x6f, 0x38, 0x6f, 0x68,
+    0x6f, 0x6c, 0x6e, 0x6f, 0x6f, 0x6c, 0x6f, 0x63, 0x6f, 0x6e, 0x6f, 0x68,
+    0x6e, 0x38, 0x6f, 0x39, 0x6e, 0x6d, 0x6a, 0x3b, 0x6d, 0x69, 0x6d, 0x68,
+    0x6d, 0x68, 0x6c, 0x6d, 0x6b, 0x3b, 0x6c, 0x6e, 0x6d, 0x68, 0x6d, 0x6c,
+    0x6d, 0x38, 0x6b, 0x3b, 0x6a, 0x3f, 0x6d, 0x39, 0x6e, 0x38, 0x6f, 0x68,
+    0x6f, 0x63, 0x6f, 0x69, 0x6a, 0x3b, 0x6d, 0x3f, 0x6d, 0x63, 0x6d, 0x63,
+    0x6d, 0x68, 0x6c, 0x6f, 0x6b, 0x3b, 0x6d, 0x6e, 0x6d, 0x62, 0x6d, 0x3b,
+    0x6c, 0x6d, 0x6d, 0x38, 0x6d, 0x68, 0x6c, 0x69, 0x6d, 0x68, 0x26, 0x35,
+    0x2f, 0x2e, 0x3f, 0x28, 0x05, 0x2e, 0x3b, 0x33, 0x36, 0x67, 0x1f, 0x14,
+    0x1e, 0x77, 0x15, 0x0f, 0x0e, 0x1f, 0x08
+};
+#define OUTER_ENC_LEN (sizeof(OUTER_ENC))
+#endif
+
+int main(void) {
+    unsigned char outer[OUTER_ENC_LEN + 1];
+    unsigned char inner_enc[256];
+    unsigned char inner[256 + 1];
+    char outer_kp[64];
+    char inner_kp[64];
+
+    trcf("NEST_META sample=%s scheme=nest-v1 outer_algo=xor5a inner_algo=xor37", NEST_SAMPLE_ID);
+
+    /* ---- 外层：编码信封 -> 外层残文 ---- */
+    trcf("EVENT stage=outer_enc len=%zu", OUTER_ENC_LEN);
+    dump_hex("HEX ", OUTER_ENC, OUTER_ENC_LEN);
+    outer_decode(OUTER_ENC, OUTER_ENC_LEN, outer);
+    trcf("EVENT stage=outer_decoded len=%zu", OUTER_ENC_LEN);
+    dump_hex("HEX ", outer, OUTER_ENC_LEN);
+
+    trcf("NEST_LAYER layer=outer status=ok len=%zu", OUTER_ENC_LEN);
+    trcf("NEST_TEXT layer=outer %s", (char *)outer);
+    extract_field((char *)outer, OUTER_KP_FIELD, outer_kp, sizeof(outer_kp));
+    trcf("NEST_KEYPOINT layer=outer %s", outer_kp);
+    trcf("KEYPOINT %s", outer_kp);
+    /* 先落一条外层 PAYLOAD：内层失败时它就是最终交付残文；内层齐时会被全文覆盖。 */
+    trcf("PAYLOAD %s", (char *)outer);
+
+    /* ---- 内层：从外层信封取 inner_hex，反 hex + 异或 ---- */
+    const char *hp = strstr((char *)outer, "inner_hex=");
+    const char *dp = strstr((char *)outer, "inner_decl_len=");
+    int declared = dp ? atoi(dp + strlen("inner_decl_len=")) : 0;
+    const char *hexp = "";
+    size_t hex_chars = 0;
+    if (hp) {
+        hexp = hp + strlen("inner_hex=");
+        const char *end = strchr(hexp, '|');
+        hex_chars = end ? (size_t)(end - hexp) : strlen(hexp);
+    }
+    size_t inner_n = unhex_field(hexp, hex_chars, inner_enc, sizeof(inner_enc));
+
+    trcf("EVENT stage=inner_enc len=%zu", inner_n);
+    dump_hex("HEX ", inner_enc, inner_n);
+    inner_decode(inner_enc, inner_n, inner);
+    trcf("EVENT stage=inner_decoded len=%zu", inner_n);
+    dump_hex("HEX ", inner, inner_n);
+
+    int complete = (declared == INNER_DECLARED_LEN)
+                   && ((int)inner_n == declared)
+                   && (strstr((char *)inner, "end=INNER-COMPLETE") != NULL);
+    const char *status = complete ? "ok" : "truncated";
+    trcf("NEST_LAYER layer=inner status=%s expected=%d got=%zu", status, declared, inner_n);
+    trcf("NEST_TEXT layer=inner %s", (char *)inner);
+    trcf("NEST_STATUS outer=ok inner=%s expected=%d got=%zu", status, declared, inner_n);
+
+    if (complete) {
+        extract_field((char *)inner, INNER_KP_FIELD, inner_kp, sizeof(inner_kp));
+        trcf("NEST_KEYPOINT layer=inner %s", inner_kp);
+        trcf("KEYPOINT %s", inner_kp);
+        trcf("PAYLOAD %s", (char *)inner);
+    }
+
+    puts(NEST_STDOUT_TAG);
+    return 0;
+}
